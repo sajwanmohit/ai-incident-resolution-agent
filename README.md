@@ -151,6 +151,10 @@ The dashboard calls Central Auth's signup/login/refresh/logout endpoints through
 
 Kafka SASL/SSL credentials remain independent from user JWTs. No browser bearer token, user role, or authentication claim is added to Kafka keys or event payloads; producer, consumer, topic, and event format are unchanged.
 
+### Postman
+
+Import `postman/incident-agent.postman_collection.json` and choose `postman/environments/dev.postman_environment.json` or `postman/environments/prod.postman_environment.json`. The production Gateway URL is a placeholder to replace with the deployed HTTPS origin. The collection signs in through Central Auth, captures an Incident Agent access token, and exercises the Gateway route; see [INTEGRATION.md](INTEGRATION.md#postman) for setup details. The older root-level LOCAL/RENDER collections predate this authenticated Gateway flow.
+
 ### 2. Start Kafka
 
 ```bash

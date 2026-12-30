@@ -1,0 +1,276 @@
+{
+  "info": {
+    "_postman_id": "57444c67-b3af-49bc-91f2-68ab2ea53a8e",
+    "name": "Incident Agent API",
+    "description": "Incident Agent API smoke tests through the API Gateway. Authenticate with Central Auth using an INCIDENT_AGENT account. Local signup assigns only INCIDENT_USER.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "gatewayUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "email",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "password",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "secret"
+    }
+  ],
+  "item": [
+    {
+      "name": "Central Auth",
+      "item": [
+        {
+          "name": "Signup (Incident user)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{email}}\",\"password\":\"{{password}}\",\"applicationCode\":\"INCIDENT_AGENT\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{gatewayUrl}}/api/v1/auth/signup"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Signup request is accepted\", function () {",
+                  "  pm.response.to.have.status(202);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "Creates or links an Incident Agent membership through Central Auth. New accounts receive INCIDENT_USER only. Follow with Login to capture an access token."
+        },
+        {
+          "name": "Login (Incident Agent)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{email}}\",\"password\":\"{{password}}\",\"applicationCode\":\"INCIDENT_AGENT\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{gatewayUrl}}/api/v1/auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Central Auth login succeeds for Incident Agent\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.application).to.eql(\"INCIDENT_AGENT\");",
+                  "  pm.expect(body.roles).to.be.an(\"array\").that.is.not.empty;",
+                  "  pm.expect(body.roles.every((role) => [\"INCIDENT_USER\", \"INCIDENT_ADMIN\"].includes(role))).to.eql(true);",
+                  "  pm.environment.set(\"accessToken\", body.accessToken);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "Captures an Incident Agent-scoped bearer token in the selected Postman environment. Central Auth also sets the refresh cookie."
+        },
+        {
+          "name": "Current user",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/v1/auth/me"
+          },
+          "response": []
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/v1/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Central Auth logs out\", function () {",
+                  "  pm.response.to.have.status(204);",
+                  "});",
+                  "pm.environment.unset(\"accessToken\");"
+                ]
+              }
+            }
+          ],
+          "description": "Revokes the refresh-token family using the Central Auth HttpOnly cookie and clears the saved access token."
+        }
+      ]
+    },
+    {
+      "name": "Incident Agent API",
+      "item": [
+        {
+          "name": "Gateway health",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/actuator/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Gateway health responds\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Create high-severity incident",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"incidentId\": \"INC-POSTMAN-1001\",\n  \"service\": \"payments\",\n  \"severity\": \"HIGH\",\n  \"message\": \"Payment API requests are timing out\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{gatewayUrl}}/api/incident-agent/api/v1/incidents"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Incident is accepted for analysis\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "Publishes the event to Kafka and invokes incident analysis. Change the sample incidentId before repeating."
+        },
+        {
+          "name": "Reject request without authentication",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"incidentId\":\"INC-POSTMAN-UNAUTH\",\"service\":\"payments\",\"severity\":\"HIGH\",\"message\":\"Unauthenticated request check\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{gatewayUrl}}/api/incident-agent/api/v1/incidents"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Unauthenticated incident request is denied\", function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Stop local LLM (Incident admin only)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/incident-agent/api/admin/llm/stop"
+          },
+          "description": "Operational action that stops the local model. Requires INCIDENT_ADMIN and should only be run intentionally."
+        }
+      ]
+    }
+  ]
+}

@@ -24,6 +24,15 @@ Central Auth already seeds the `INCIDENT_AGENT` application, `INCIDENT_USER` and
 
 Start Central Auth and its database, Redis/Valkey, the Gateway, Kafka, then the backend and dashboard. Set the backend `AUTH_ISSUER` to the exact Central Auth issuer and `AUTH_JWKS_URI` to a reachable JWKS URL; local Central Auth serves JWKS at `http://localhost:8081/.well-known/jwks.json`. Configure Gateway `INCIDENT_AGENT_BACKEND_URL=http://localhost:8082`. The dashboard's `VITE_API_BASE_URL` must be the Gateway origin plus `/api/incident-agent`, and `VITE_CENTRAL_AUTH_BASE_URL` must be the Gateway origin.
 
+## Postman
+
+Import `postman/incident-agent.postman_collection.json` and select one environment:
+
+- `postman/environments/dev.postman_environment.json` targets the local Gateway at `http://localhost:8080`.
+- `postman/environments/prod.postman_environment.json` contains a Gateway URL placeholder; replace it with the deployed HTTPS Gateway origin before use.
+
+Enter an account email and password in the selected environment. Run Central Auth `Signup (Incident user)` once for a new account, then `Login (Incident Agent)` to save its short-lived access token. Login also establishes the Central Auth refresh cookie. Run the incident API requests through the Gateway; the collection includes a no-token rejection check. Do not export or commit populated credentials or tokens. The older root-level LOCAL/RENDER collections predate the Gateway integration; use this `postman/` collection for the current authenticated flow.
+
 ## Deployment requirements
 
 - Use `SPRING_PROFILES_ACTIVE=staging` or `prod` and supply `AUTH_ISSUER`, `AUTH_JWKS_URI`, and exact `INCIDENT_CORS_ALLOWED_ORIGINS`. Backend audience defaults to `INCIDENT_AGENT`; configure only audiences actually issued.
