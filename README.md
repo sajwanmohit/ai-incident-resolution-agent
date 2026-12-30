@@ -1,6 +1,6 @@
-# AI Incident Resolution Agent — Day 1–7 Kafka Integration
+# AI Incident Resolution Agent
 
-Java 21 + Spring Boot + Spring Kafka Maven project representing the Kafka integration state discussed through Day 7.
+Java 21 + Spring Boot + Spring Kafka incident analysis backend.
 
 ## What is included
 
@@ -53,33 +53,32 @@ KafkaIncidentConsumer (@KafkaListener)
 
 ## Run locally
 
-### 1. Start Kafka
+### 1. Start Central Auth, Redis, Gateway, Kafka, and the analysis backend
 
 ```bash
 docker compose up -d
 ```
 
+Start Central Auth on port `8081`, Redis/Valkey on `6379`, and the Gateway on `8080` using their local profiles. Configure this service with the same `AUTH_ISSUER` as Central Auth and `AUTH_JWKS_URI=http://localhost:8081/.well-known/jwks.json`.
+
 ### 2. Start the application
 
 ```bash
-./mvnw spring-boot:run
+mvn spring-boot:run
 ```
 
-On Windows:
-
-```powershell
-mvnw.cmd spring-boot:run
-```
+The backend listens on `8082`. Start the dashboard from `ai-incident-dashboard` with `npm install && npm run dev`. Its local configuration targets the Gateway at `http://localhost:8080`; sign in or create a Central Auth account with Incident Agent access.
 
 ### 3. Publish an incident
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/incidents \
+curl -X POST http://localhost:8080/api/incident-agent/api/v1/incidents \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"incidentId":"INC-1001","service":"payments","severity":"HIGH","message":"Payment API timeout"}'
 ```
 
-Expected HTTP status: `202 Accepted`.
+Use an `INCIDENT_AGENT`-audience access token obtained by Central Auth login. Expected HTTP status: `200 OK`.
 
 The application log should contain a message similar to:
 
@@ -96,7 +95,9 @@ Defaults can be overridden with environment variables:
 - `KAFKA_TOPIC` — default `incident-events`
 - `KAFKA_PARTITIONS` — default `3`
 - `KAFKA_REPLICATION_FACTOR` — default `1`
-- `SERVER_PORT` — default `8080`
+- `PORT` — default `8082`; run behind the API Gateway in shared environments
+- `AUTH_ISSUER`, `AUTH_JWKS_URI`, `AUTH_ALLOWED_AUDIENCES` — trusted Central Auth issuer, JWKS URL, and Incident Agent audiences
+- `INCIDENT_CORS_ALLOWED_ORIGINS` — comma-separated exact frontend origins
 - `OPENAI_API_KEY` — optional bearer token for the OpenAI-compatible endpoint; defaults to `docker-model-runner` (no real OpenAI key is needed)
 - `OPENAI_MODEL` — chat model; default `docker.io/ai/qwen3:latest`
 - `OPENAI_BASE_URL` — OpenAI-compatible API base URL; default `http://localhost:12434/engines/v1`
@@ -117,7 +118,7 @@ The existing `POST /api/v1/incidents` endpoint publishes the incident to Kafka a
 Run:
 
 ```bash
-./mvnw test
+mvn test
 ```
 
 The test suite covers producer interaction, controller HTTP behavior, consumer invocation, and Spring context loading.
@@ -140,6 +141,16 @@ The app will call:
 http://localhost:12434/engines/v1/chat/completions
 ```
 
+## Central Auth and Gateway
+
+All `/api/**` endpoints require a Central Auth RS256 bearer token. Incident endpoints accept only tokens with the configured issuer, one Incident Agent audience, `application=INCIDENT_AGENT`, a canonical UUID `sub`, an expiration, and `INCIDENT_USER` or `INCIDENT_ADMIN`. `/api/admin/**` requires `INCIDENT_ADMIN`. Health/info endpoints are public; other paths are denied by default.
+
+Central Auth already registers `INCIDENT_AGENT`, `INCIDENT_USER`, `INCIDENT_ADMIN`, and their `INCIDENT.USER` / `INCIDENT.ADMIN` permissions in migration `V2__seed_applications_roles_permissions.sql`. Public signup assigns only `INCIDENT_USER`; users cannot submit roles. The backend has no local user/password table and uses the central subject UUID as the authenticated principal.
+
+The dashboard calls Central Auth's signup/login/refresh/logout endpoints through the Gateway and sends its in-memory access token to the backend through `/api/incident-agent/**`. Signup assigns only `INCIDENT_USER`; the browser cannot choose roles. Refresh credentials stay in Central Auth's `HttpOnly` cookie. The Gateway strips the `/api/incident-agent` prefix before forwarding, so `/api/incident-agent/api/v1/incidents` reaches the backend's existing `/api/v1/incidents` endpoint. In production expose only the Gateway publicly and configure the backend's exact issuer/JWKS/audiences and exact CORS origins.
+
+Kafka SASL/SSL credentials remain independent from user JWTs. No browser bearer token, user role, or authentication claim is added to Kafka keys or event payloads; producer, consumer, topic, and event format are unchanged.
+
 ### 2. Start Kafka
 
 ```bash
@@ -155,9 +166,12 @@ export OPENAI_MODEL=docker.io/ai/qwen3:latest
 export OPENAI_TEMPERATURE=0.2
 export KAFKA_BOOTSTRAP_SERVERS=localhost:9092
 export KAFKA_CONSUMER_GROUP=incident-resolution-group
-export PORT=8080
+export AUTH_ISSUER=https://auth.example.com
+export AUTH_JWKS_URI=http://localhost:8081/.well-known/jwks.json
+export AUTH_ALLOWED_AUDIENCES=INCIDENT_AGENT
+export PORT=8082
 
-./mvnw spring-boot:run
+mvn spring-boot:run
 ```
 
 On Windows:
@@ -169,20 +183,24 @@ $env:OPENAI_MODEL="docker.io/ai/qwen3:latest"
 $env:OPENAI_TEMPERATURE="0.2"
 $env:KAFKA_BOOTSTRAP_SERVERS="localhost:9092"
 $env:KAFKA_CONSUMER_GROUP="incident-resolution-group"
-$env:PORT="8080"
+$env:AUTH_ISSUER="https://auth.example.com"
+$env:AUTH_JWKS_URI="http://localhost:8081/.well-known/jwks.json"
+$env:AUTH_ALLOWED_AUDIENCES="INCIDENT_AGENT"
+$env:PORT="8082"
 
-mvnw.cmd spring-boot:run
+mvn spring-boot:run
 ```
 
 ### 4. Publish an incident
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/incidents \
+curl -X POST http://localhost:8080/api/incident-agent/api/v1/incidents \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"incidentId":"INC-1001","service":"payments","severity":"HIGH","message":"Payment API timeout"}'
 ```
 
-Expected HTTP status: `202 Accepted`.
+Use an `INCIDENT_AGENT`-audience access token obtained by Central Auth login. Expected HTTP status: `200 OK`.
 
 ### 5. Verify the model call
 
@@ -206,7 +224,11 @@ KAFKA_CONSUMER_GROUP=incident-resolution-group
 KAFKA_TOPIC=incident-events
 KAFKA_PARTITIONS=3
 KAFKA_REPLICATION_FACTOR=1
-PORT=10000
+AUTH_ISSUER=<exact-central-auth-issuer>
+AUTH_JWKS_URI=<reachable-central-auth-jwks-url>
+AUTH_ALLOWED_AUDIENCES=INCIDENT_AGENT
+INCIDENT_CORS_ALLOWED_ORIGINS=<exact-https-dashboard-origin>
+PORT=<platform-port>
 ```
 
 Examples:
@@ -247,11 +269,11 @@ java -jar target/ai-incident-resolution-agent-0.0.1-SNAPSHOT.jar
 
 ### Deployment checklist
 
-1. Set the environment variables in Render.
-2. Ensure the LLM endpoint is reachable from the Render container.
-3. Ensure Kafka is reachable from Render.
-4. Deploy the project.
-5. Test with the same incident POST call, replacing `localhost` with the Render public URL.
+1. Set the environment variables in the platform secret/environment manager; never bake credentials into images.
+2. Ensure the LLM endpoint, Kafka, and Central Auth JWKS endpoint are reachable from the backend.
+3. Deploy the backend as a private service and configure the Gateway's `INCIDENT_AGENT_BACKEND_URL`.
+4. Configure exact Gateway/frontend origins and HTTPS refresh-cookie settings.
+5. Test signup/login, role/audience isolation, direct backend denial, Kafka processing, and the Gateway incident route.
 
 ## Configuration
 
@@ -262,7 +284,9 @@ Defaults can be overridden with environment variables:
 - `KAFKA_TOPIC` — default `incident-events`
 - `KAFKA_PARTITIONS` — default `3`
 - `KAFKA_REPLICATION_FACTOR` — default `1`
-- `SERVER_PORT` — default `8080`
+- `PORT` — default `8082`
+- `AUTH_ISSUER`, `AUTH_JWKS_URI`, `AUTH_ALLOWED_AUDIENCES` — trusted Central Auth issuer, JWKS URL, and Incident Agent audiences
+- `INCIDENT_CORS_ALLOWED_ORIGINS` — comma-separated exact frontend origins
 - `OPENAI_API_KEY` — optional bearer token for the OpenAI-compatible endpoint; defaults to `docker-model-runner` (no real OpenAI key is needed)
 - `OPENAI_MODEL` — chat model; default `docker.io/ai/qwen3:latest`
 - `OPENAI_BASE_URL` — OpenAI-compatible API base URL; default `http://localhost:12434/engines/v1`

@@ -1,0 +1,7 @@
+app:
+  auth:
+    issuer: ${AUTH_ISSUER}
+    jwk-set-uri: ${AUTH_JWKS_URI}
+    allowed-audiences: ${AUTH_ALLOWED_AUDIENCES:INCIDENT_AGENT}
+  cors:
+    allowed-origins: ${INCIDENT_CORS_ALLOWED_ORIGINS}
