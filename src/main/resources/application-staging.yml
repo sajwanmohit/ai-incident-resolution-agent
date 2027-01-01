@@ -1,3 +1,6 @@
+service:
+  assertion:
+    required: ${SERVICE_ASSERTION_REQUIRED:true}
 app:
   auth:
     issuer: ${AUTH_ISSUER}

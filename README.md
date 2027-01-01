@@ -98,6 +98,10 @@ Defaults can be overridden with environment variables:
 - `PORT` — default `8082`; run behind the API Gateway in shared environments
 - `AUTH_ISSUER`, `AUTH_JWKS_URI`, `AUTH_ALLOWED_AUDIENCES` — trusted Central Auth issuer, JWKS URL, and Incident Agent audiences
 - `INCIDENT_CORS_ALLOWED_ORIGINS` — comma-separated exact frontend origins
+- `REDIS_URL` — shared Redis/Valkey URL used to consume Gateway assertion replay tickets
+- `SERVICE_ASSERTION_REQUIRED=true` and `GATEWAY_ASSERTION_PUBLIC_KEYS` — require and verify Gateway-signed requests for `/api/**`; keep only public keys in this service
+
+The Incident Agent remains a public-ingress Free Render Web Service. Its `/api/**` calls require a single-use Gateway assertion in addition to the existing user JWT and authorization checks; this is not private-network isolation.
 - `OPENAI_API_KEY` — optional bearer token for the OpenAI-compatible endpoint; defaults to `docker-model-runner` (no real OpenAI key is needed)
 - `OPENAI_MODEL` — chat model; default `docker.io/ai/qwen3:latest`
 - `OPENAI_BASE_URL` — OpenAI-compatible API base URL; default `http://localhost:12434/engines/v1`
@@ -275,9 +279,9 @@ java -jar target/ai-incident-resolution-agent-0.0.1-SNAPSHOT.jar
 
 1. Set the environment variables in the platform secret/environment manager; never bake credentials into images.
 2. Ensure the LLM endpoint, Kafka, and Central Auth JWKS endpoint are reachable from the backend.
-3. Deploy the backend as a private service and configure the Gateway's `INCIDENT_AGENT_BACKEND_URL`.
+3. Keep the backend as a Free Render Web Service and configure the Gateway's `INCIDENT_AGENT_BACKEND_URL` to its HTTPS service URL; backend `/api/**` calls require a valid one-time Gateway assertion.
 4. Configure exact Gateway/frontend origins and HTTPS refresh-cookie settings.
-5. Test signup/login, role/audience isolation, direct backend denial, Kafka processing, and the Gateway incident route.
+5. Test signup/login, role/audience isolation, direct `/api/**` denial without a valid assertion, Kafka processing, and the Gateway incident route.
 
 ## Configuration
 
